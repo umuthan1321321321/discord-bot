@@ -449,7 +449,7 @@ client.on('messageCreate', async message => {
 
         const kuralMetni =
 `1. ALLAH' A, Peygambere, dine, aileye, aşırı kaçan küfürler ve zorbalıklar kesinlikle yasaktır.
-2. Rolünüzün üstündeki insanlara ve altındaki insanlara eşit davranmak zorundadır.
+2. Rolünüzün üstündeki insanlara ve altındaki insanlara eşit davranmak zorundasınız.
 3. +18 paylaşım, kızları rahatsız eden paylaşımlar ve kadın düşmanlığı yasak.
 4. Emir ve kurallara uymayanlar din konusunda kalıcı ban onun dışında uyarı alır 3. Uyarıda kişi banlanır. Fakat bunu fırsat bilip aynı hatayı yaparsa yine banlanır.
 5. Kurallara uymak zorundadır saygı ve sevgi çerçevesinde güzelce muhabbet edin abartı olmayacak şekilde küfürde edebilirsiniz, Şimdiden eğlenceler.`;
