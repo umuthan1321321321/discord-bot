@@ -31,6 +31,7 @@ const reklamEngelDurumu = new Map();
 const hosgeldinDurumu = new Map();
 const sayacDurumu = new Map();
 const merhabaDurumu = new Map();
+const otoKayitsizDurumu = new Map();
 
 // Küfür/Argo Listesi ("sik" kelimesi eklendi, ancak akıllı filtre "bisiklet" gibi kelimeleri korur)
 const kufurListesi = [
@@ -94,6 +95,13 @@ function sebepAyikla(hamMetin) {
     return { gecerli: true, sebep };
 }
 
+function sohbetKanaliBul(guild) {
+    return guild.channels.cache.find(c =>
+        c.type === ChannelType.GuildText &&
+        (c.name === '「💬」sohbet' || turkceKucuk(c.name).includes('sohbet'))
+    );
+}
+
 client.once('ready', () => {
     console.log(`Bot başarıyla giriş yaptı: ${client.user.tag}`);
 });
@@ -102,28 +110,30 @@ client.once('ready', () => {
 client.on('guildMemberAdd', async member => {
     const guild = member.guild;
 
-    let kayitsizRol = guild.roles.cache.find(r => r.name === 'Kayıtsız');
-    if (!kayitsizRol) {
-        try {
-            kayitsizRol = await guild.roles.create({
-                name: 'Kayıtsız',
-                color: '#808080',
-                permissions: []
-            });
-        } catch (e) {
-            console.error("Kayıtsız rolü oluşturulamadı:", e);
+    if (otoKayitsizDurumu.get(guild.id)) {
+        let kayitsizRol = guild.roles.cache.find(r => turkceKucuk(r.name) === 'kayıtsız' || turkceKucuk(r.name) === 'kayitsiz');
+        if (!kayitsizRol) {
+            try {
+                kayitsizRol = await guild.roles.create({
+                    name: 'Kayıtsız',
+                    color: '#808080',
+                    permissions: []
+                });
+            } catch (e) {
+                console.error("Kayıtsız rolü oluşturulamadı:", e);
+            }
         }
-    }
 
-    if (kayitsizRol) {
-        await member.roles.add(kayitsizRol).catch(err => console.error("Rol verme hatası:", err));
+        if (kayitsizRol) {
+            await member.roles.add(kayitsizRol).catch(err => console.error("Rol verme hatası:", err));
+        }
     }
 
     if (hosgeldinDurumu.get(guild.id)) {
         const hedefKanalID = '1564306973841821788';
         const kanal = guild.channels.cache.get(hedefKanalID);
-        const sohbetKanali = guild.channels.cache.find(c => c.name.includes('sohbet') && c.type === ChannelType.GuildText);
-        const sohbetEtiket = sohbetKanali ? `<#${sohbetKanali.id}>` : '#sohbet';
+        const sohbetKanali = sohbetKanaliBul(guild);
+        const sohbetEtiket = sohbetKanali ? `<#${sohbetKanali.id}>` : '#「💬」sohbet';
 
         if (kanal) {
             kanal.send(`Selam ${member} Aramıza hoşgeldin sohbet etmeye başla! ${sohbetEtiket}`).catch(err => console.error("Hoş geldin mesajı atılamadı:", err));
@@ -133,12 +143,23 @@ client.on('guildMemberAdd', async member => {
     if (sayacDurumu.get(guild.id)) {
         const sayacKanalID = '1150421623980163133';
         const sayacKanal = guild.channels.cache.get(sayacKanalID);
-        const sohbetKanali = guild.channels.cache.find(c => c.name.includes('sohbet') && c.type === ChannelType.GuildText);
-        const sohbetEtiket = sohbetKanali ? `<#${sohbetKanali.id}>` : '#sohbet';
+        const sohbetKanali = sohbetKanaliBul(guild);
+        const sohbetEtiket = sohbetKanali ? `<#${sohbetKanali.id}>` : '#「💬」sohbet';
 
         if (sayacKanal) {
             sayacKanal.send(`Hoş geldin ${member} seninle beraber ${guild.memberCount} kişiyiz! Hadi durma sohbete ${sohbetEtiket}`).catch(err => console.error("Sayaç mesajı atılamadı:", err));
         }
+    }
+});
+
+// --- Üye Ayrıldığında ---
+client.on('guildMemberRemove', async member => {
+    const guild = member.guild;
+    const logKanalID = '1150421622092742756';
+    const kanal = guild.channels.cache.get(logKanalID);
+
+    if (kanal) {
+        await kanal.send(`${member} sunucumuzdan ayrıldı. Yine bekleriz ve iyi günler dileriz.`).catch(err => console.error("Ayrılma mesajı atılamadı:", err));
     }
 });
 
@@ -151,6 +172,26 @@ client.on('messageCreate', async message => {
     const guild = message.guild;
     const icerikKucuk = turkceKucuk(message.content);
 
+    // Otomatik Kayıtsız Rolü Komutu (!kayıtsız rolünü otomatik ata / kapat)
+    if (command === '!kayıtsız' || command === '!kayitsiz') {
+        if (!message.member.permissions.has(PermissionFlagsBits.Administrator)) {
+            return message.reply('Bu komut için Yönetici yetkisine sahip olmalısın.');
+        }
+
+        const altMetin = turkceKucuk(args.join(' '));
+        if (altMetin.includes('otomatik kapat') || altMetin === 'kapat') {
+            otoKayitsizDurumu.set(guild.id, false);
+            return message.reply('❌ Otomatik `@Kayıtsız` rolü verme **kapatıldı**!');
+        }
+
+        if (altMetin.includes('otomatik ata') || altMetin === 'aç' || altMetin === 'otomatik aç') {
+            otoKayitsizDurumu.set(guild.id, true);
+            return message.reply('✅ Sunucuya yeni gelenlere otomatik `@Kayıtsız` rolü verme **açıldı**!');
+        }
+
+        return message.reply('Lütfen `!kayıtsız rolünü otomatik ata` veya `!kayıtsız rolünü otomatik kapat` şeklinde kullanın.');
+    }
+
     // 1. !yardım Komutu
     if (command === '!yardım') {
         const yardimMesaji = `- \`!küfür-engel aç / kapat\` - Küfür ve argo engel sistemini yönetir.
@@ -158,6 +199,7 @@ client.on('messageCreate', async message => {
 - \`!sunucuhoşgeldin aç / kapat\` - Yeni gelenlere özel kanal üzerinden hoş geldin mesajı atar.
 - \`!sayaç aç / kapat\` - Yeni üye katıldığında sayaç kanalına üye sayısını ve sohbet etiketini bildirir.
 - \`!merhaba aç / kapat\` - Selam, merhaba veya nasılsın diyenlere otomatik yanıt verir.
+- \`!kayıtsız rolünü otomatik ata / kapat\` - Yeni gelenlere otomatik Kayıtsız rolü vermeyi açar veya kapatır.
 - \`!sunucukur\` - Temel sunucu rollerini ve odalarını otomatik kurar.
 - \`!kanalizinsifirla\` - Roller silinmeden, tüm kanallardaki özel rol izinlerini sıfırlar ve sadece @everyone bırakır.
 - \`!kuralkoy\` - Resmi kural metnini kutucuk içinde ve @everyone etiketiyle gönderir.
@@ -357,7 +399,7 @@ client.on('messageCreate', async message => {
 4. Emir ve kurallara uymayanlar din konusunda kalıcı ban onun dışında uyarı alır 3. Uyarıda kişi banlanır. Fakat bunu fırsat bilip aynı hatayı yaptığı tespit edilirse kaç uyarı hakkı kalırsa kalsın banlanacaktır.
 5. Kurallara uymak zorundadır saygı ve sevgi çerçevesinde güzelce muhabbet edin abartı olmayacak şekilde küfürde edebilirsiniz, Şimdiden eğlenceler.`;
 
-        await kuralKanal.send(`\`\`\`text\n${kuralMetni}\n\`\`\`\n@everyone`);
+        await kuralKanal.send(`${kuralMetni}\n@everyone`);
         await message.delete().catch(() => {});
     }
 
@@ -379,13 +421,28 @@ client.on('messageCreate', async message => {
             return message.reply('Kayıt kuralları kanalı bulunamadı.');
         }
 
+        let kayitsizRol = guild.roles.cache.find(r => turkceKucuk(r.name) === 'kayıtsız' || turkceKucuk(r.name) === 'kayitsiz');
+        if (!kayitsizRol) {
+            try {
+                kayitsizRol = await guild.roles.create({
+                    name: 'Kayıtsız',
+                    color: '#808080',
+                    permissions: []
+                });
+            } catch (e) {
+                console.error("Kayıtsız rolü oluşturulamadı:", e);
+            }
+        }
+
+        const kayitsizEtiket = kayitsizRol ? `${kayitsizRol}` : '@Kayıtsız';
+
         const kayitKurallariMetni =
 `1. Dine kesinlikle ve asla küfür, hakaret ve tepki gösteremezsiniz.
 2. Karşınızdaki kullanıcılara istemediği halde flörtöz konuşmalar yapmayın.
 3. 2. Sunucuya kayıt olduğunuzda karşınıza çıkacak olan kuralları okuduğunuz varsayılacak, bu gördüğünüz sadece kayıt kurallarıdır.
-iyi eğlenceler -Umut Han`;
+iyi eğlenceler -Umut Han ${kayitsizEtiket}`;
 
-        await kayitKurallariKanal.send(`\`\`\`text\n${kayitKurallariMetni}\n\`\`\``);
+        await kayitKurallariKanal.send(kayitKurallariMetni);
         await message.reply('✅ Kayıt kuralları başarıyla gönderildi.');
     }
 
@@ -434,7 +491,7 @@ iyi eğlenceler -Umut Han`;
         }
 
         try {
-            const kayitsizRol = guild.roles.cache.find(r => r.name === 'Kayıtsız');
+            const kayitsizRol = guild.roles.cache.find(r => turkceKucuk(r.name) === 'kayıtsız' || turkceKucuk(r.name) === 'kayitsiz');
             if (kayitsizRol && hedefUye.roles.cache.has(kayitsizRol.id)) {
                 await hedefUye.roles.remove(kayitsizRol);
             }
@@ -454,6 +511,14 @@ iyi eğlenceler -Umut Han`;
             const ozelKanal = guild.channels.cache.get(hedefKanalID);
             if (ozelKanal) {
                 await ozelKanal.send(`Hoş geldin ${hedefUye} nasılsın?`);
+            }
+
+            const kayitBildirimKanalID = '1150421622092742756';
+            const kayitBildirimKanal = guild.channels.cache.get(kayitBildirimKanalID);
+            const sohbetKanali = sohbetKanaliBul(guild);
+            const sohbetEtiket = sohbetKanali ? `<#${sohbetKanali.id}>` : '#「💬」sohbet';
+            if (kayitBildirimKanal) {
+                await kayitBildirimKanal.send(`${hedefUye} sunucumuza kayıt oldu. Ne duruyorsun, sohbet etmeye başla ${sohbetEtiket}`);
             }
 
         } catch (error) {
