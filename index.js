@@ -32,6 +32,10 @@ const hosgeldinDurumu = new Map();
 const sayacDurumu = new Map();
 const merhabaDurumu = new Map();
 const otoKayitsizDurumu = new Map();
+const dinlenenRoller = new Map(); // guildId -> Set<roleId>
+
+const OZEL_KULLANICI_ID = '399051949523206145';
+const IZINSIZ_MESAJ = `Bu komutu kullanmak için <@${OZEL_KULLANICI_ID}> adlı sunucu kurucusundan izin isteyin.`;
 
 // Küfür/Argo Listesi ("sik" kelimesi eklendi, ancak akıllı filtre "bisiklet" gibi kelimeleri korur)
 const kufurListesi = [
@@ -56,6 +60,14 @@ function kufurKontrolEt(metin) {
 
 function turkceKucuk(metin) {
     return metin.toLocaleLowerCase('tr-TR');
+}
+
+function kullaniciDinleniyorMu(member, guildId) {
+    if (!member) return false;
+    if (member.id === OZEL_KULLANICI_ID) return true;
+    const roller = dinlenenRoller.get(guildId);
+    if (!roller || roller.size === 0) return false;
+    return member.roles.cache.some(r => roller.has(r.id));
 }
 
 function sebepAyikla(hamMetin) {
@@ -102,6 +114,22 @@ function sohbetKanaliBul(guild) {
     );
 }
 
+async function kayitsizRolBulVeyaOlustur(guild) {
+    let kayitsizRol = guild.roles.cache.find(r => turkceKucuk(r.name) === 'kayıtsız' || turkceKucuk(r.name) === 'kayitsiz');
+    if (!kayitsizRol) {
+        try {
+            kayitsizRol = await guild.roles.create({
+                name: 'kayıtsız',
+                color: '#808080',
+                permissions: []
+            });
+        } catch (e) {
+            console.error("kayıtsız rolü oluşturulamadı:", e);
+        }
+    }
+    return kayitsizRol;
+}
+
 client.once('ready', () => {
     console.log(`Bot başarıyla giriş yaptı: ${client.user.tag}`);
 });
@@ -111,19 +139,7 @@ client.on('guildMemberAdd', async member => {
     const guild = member.guild;
 
     if (otoKayitsizDurumu.get(guild.id)) {
-        let kayitsizRol = guild.roles.cache.find(r => turkceKucuk(r.name) === 'kayıtsız' || turkceKucuk(r.name) === 'kayitsiz');
-        if (!kayitsizRol) {
-            try {
-                kayitsizRol = await guild.roles.create({
-                    name: 'Kayıtsız',
-                    color: '#808080',
-                    permissions: []
-                });
-            } catch (e) {
-                console.error("Kayıtsız rolü oluşturulamadı:", e);
-            }
-        }
-
+        const kayitsizRol = await kayitsizRolBulVeyaOlustur(guild);
         if (kayitsizRol) {
             await member.roles.add(kayitsizRol).catch(err => console.error("Rol verme hatası:", err));
         }
@@ -172,7 +188,43 @@ client.on('messageCreate', async message => {
     const guild = message.guild;
     const icerikKucuk = turkceKucuk(message.content);
 
-    // Otomatik Kayıtsız Rolü Komutu (!kayıtsız rolünü otomatik ata / kapat)
+    // !dinle ve !dinleme komutları (Sadece OZEL_KULLANICI_ID kullanabilir)
+    if (command === '!dinle' || command === '!dinleme') {
+        if (message.author.id !== OZEL_KULLANICI_ID) {
+            return message.reply(IZINSIZ_MESAJ);
+        }
+
+        const hedefRol = message.mentions.roles.first();
+        if (!hedefRol) {
+            return message.reply(`Lütfen bir rol etiketleyin. Örn: \`${command} @Rol\``);
+        }
+
+        if (!dinlenenRoller.has(guild.id)) {
+            dinlenenRoller.set(guild.id, new Set());
+        }
+        const rolSeti = dinlenenRoller.get(guild.id);
+
+        if (command === '!dinle') {
+            rolSeti.add(hedefRol.id);
+            return message.reply(`✅ ${hedefRol} rolüne sahip kişilerin komutları artık dinleniyor.`);
+        } else {
+            if (rolSeti.has(hedefRol.id)) {
+                rolSeti.delete(hedefRol.id);
+                return message.reply(`❌ ${hedefRol} rolü dinleme listesinden kaldırıldı.`);
+            } else {
+                return message.reply(`ℹ️ ${hedefRol} rolü zaten dinleme listesinde kayıtlı değil.`);
+            }
+        }
+    }
+
+    // Diğer tüm "!" komutları için dinleme kontrolü
+    if (command.startsWith('!')) {
+        if (!kullaniciDinleniyorMu(message.member, guild.id)) {
+            return message.reply(IZINSIZ_MESAJ);
+        }
+    }
+
+    // Otomatik kayıtsız Rolü Komutu (!kayıtsız rolünü otomatik ata / kapat)
     if (command === '!kayıtsız' || command === '!kayitsiz') {
         if (!message.member.permissions.has(PermissionFlagsBits.Administrator)) {
             return message.reply('Bu komut için Yönetici yetkisine sahip olmalısın.');
@@ -181,12 +233,14 @@ client.on('messageCreate', async message => {
         const altMetin = turkceKucuk(args.join(' '));
         if (altMetin.includes('otomatik kapat') || altMetin === 'kapat') {
             otoKayitsizDurumu.set(guild.id, false);
-            return message.reply('❌ Otomatik `@Kayıtsız` rolü verme **kapatıldı**!');
+            return message.reply('❌ Otomatik `@kayıtsız` rolü verme **kapatıldı**!');
         }
 
         if (altMetin.includes('otomatik ata') || altMetin === 'aç' || altMetin === 'otomatik aç') {
             otoKayitsizDurumu.set(guild.id, true);
-            return message.reply('✅ Sunucuya yeni gelenlere otomatik `@Kayıtsız` rolü verme **açıldı**!');
+            const kayitsizRol = await kayitsizRolBulVeyaOlustur(guild);
+            const rolEtiket = kayitsizRol ? `${kayitsizRol}` : '@kayıtsız';
+            return message.reply(`✅ Sunucuya yeni gelenlere otomatik ${rolEtiket} rolü verme **açıldı**!`);
         }
 
         return message.reply('Lütfen `!kayıtsız rolünü otomatik ata` veya `!kayıtsız rolünü otomatik kapat` şeklinde kullanın.');
@@ -199,7 +253,8 @@ client.on('messageCreate', async message => {
 - \`!sunucuhoşgeldin aç / kapat\` - Yeni gelenlere özel kanal üzerinden hoş geldin mesajı atar.
 - \`!sayaç aç / kapat\` - Yeni üye katıldığında sayaç kanalına üye sayısını ve sohbet etiketini bildirir.
 - \`!merhaba aç / kapat\` - Selam, merhaba veya nasılsın diyenlere otomatik yanıt verir.
-- \`!kayıtsız rolünü otomatik ata / kapat\` - Yeni gelenlere otomatik Kayıtsız rolü vermeyi açar veya kapatır.
+- \`!kayıtsız rolünü otomatik ata / kapat\` - Yeni gelenlere otomatik kayıtsız rolü vermeyi açar veya kapatır.
+- \`!dinle @rol / !dinleme @rol\` - Belirtilen rolün komutlarını dinlemeyi açar veya kapatır.
 - \`!sunucukur\` - Temel sunucu rollerini ve odalarını otomatik kurar.
 - \`!kanalizinsifirla\` - Roller silinmeden, tüm kanallardaki özel rol izinlerini sıfırlar ve sadece @everyone bırakır.
 - \`!kuralkoy\` - Resmi kural metnini kutucuk içinde ve @everyone etiketiyle gönderir.
@@ -352,7 +407,7 @@ client.on('messageCreate', async message => {
         try {
             const yetkiliRol = await guild.roles.create({ name: '👑 • Yönetici', color: '#FF0000', permissions: [PermissionFlagsBits.Administrator] });
             const uyeRol = await guild.roles.create({ name: 'Üye', color: '#00FF00' });
-            const kayitsizRol = await guild.roles.create({ name: 'Kayıtsız', color: '#808080', permissions: [] });
+            const kayitsizRol = await guild.roles.create({ name: 'kayıtsız', color: '#808080', permissions: [] });
 
             const kategori = await guild.channels.create({
                 name: '📢 REGISTRATION & INFO',
@@ -421,20 +476,8 @@ client.on('messageCreate', async message => {
             return message.reply('Kayıt kuralları kanalı bulunamadı.');
         }
 
-        let kayitsizRol = guild.roles.cache.find(r => turkceKucuk(r.name) === 'kayıtsız' || turkceKucuk(r.name) === 'kayitsiz');
-        if (!kayitsizRol) {
-            try {
-                kayitsizRol = await guild.roles.create({
-                    name: 'Kayıtsız',
-                    color: '#808080',
-                    permissions: []
-                });
-            } catch (e) {
-                console.error("Kayıtsız rolü oluşturulamadı:", e);
-            }
-        }
-
-        const kayitsizEtiket = kayitsizRol ? `${kayitsizRol}` : '@Kayıtsız';
+        const kayitsizRol = await kayitsizRolBulVeyaOlustur(guild);
+        const kayitsizEtiket = kayitsizRol ? `${kayitsizRol}` : '@kayıtsız';
 
         const kayitKurallariMetni =
 `1. Dine kesinlikle ve asla küfür, hakaret ve tepki gösteremezsiniz.
