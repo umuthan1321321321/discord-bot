@@ -34,15 +34,15 @@ const merhabaDurumu = new Map();
 
 // Küfür/Argo Listesi ("sik" kelimesi eklendi, ancak akıllı filtre "bisiklet" gibi kelimeleri korur)
 const kufurListesi = [
-    "amk", "aq", "orospu", "oç", "sik", "sikerim", "anan", "piç", "kahpe", 
-    "göt", "yarrak", "amcık", "orospi", "o.ç", "siktir", "sikik", "ananı", 
+    "amk", "aq", "orospu", "oç", "sik", "sikerim", "anan", "piç", "kahpe",
+    "göt", "yarrak", "amcık", "orospi", "o.ç", "siktir", "sikik", "ananı",
     "sg", "ibne", "yarak", "orospuçocuğu"
 ];
 
 function kufurKontrolEt(metin) {
     const temizMetin = metin.toLowerCase();
     const kelimeler = temizMetin.replace(/[^a-zçğİıöşü\s]/g, '').split(/\s+/);
-    
+
     return kelimeler.some(kelime => {
         // "bisiklet", "sıkıntı", "sikke" gibi masum kelimeleri kesinlikle engelleme
         if (kelime === "bisiklet" || kelime === "bisikletler" || kelime.includes("sıkıntı") || kelime.includes("sikke")) {
@@ -53,6 +53,47 @@ function kufurKontrolEt(metin) {
     });
 }
 
+function turkceKucuk(metin) {
+    return metin.toLocaleLowerCase('tr-TR');
+}
+
+function sebepAyikla(hamMetin) {
+    const match = hamMetin.match(/sebep\s*:\s*(.*)$/i);
+    if (!match) {
+        return { gecerli: false };
+    }
+
+    const sebep = match[1].trim();
+    const normSebep = turkceKucuk(sebep)
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const gecersizSebepler = [
+        'keyfim istedi',
+        'keyfimin kahyasi istedi',
+        'keyfimin kahyası istedi',
+        'keyfim öyle istedi',
+        'keyfim oyle istedi',
+        'öylesine',
+        'oylesine',
+        'öyle işte',
+        'oyle iste',
+        'canım istedi',
+        'canim istedi',
+        'sadece',
+        'boş',
+        'bos',
+        'yok'
+    ];
+
+    if (!normSebep || gecersizSebepler.includes(normSebep)) {
+        return { gecerli: false };
+    }
+
+    return { gecerli: true, sebep };
+}
+
 client.once('ready', () => {
     console.log(`Bot başarıyla giriş yaptı: ${client.user.tag}`);
 });
@@ -60,7 +101,7 @@ client.once('ready', () => {
 // --- Yeni Üye Katıldığında ---
 client.on('guildMemberAdd', async member => {
     const guild = member.guild;
-    
+
     let kayitsizRol = guild.roles.cache.find(r => r.name === 'Kayıtsız');
     if (!kayitsizRol) {
         try {
@@ -90,7 +131,7 @@ client.on('guildMemberAdd', async member => {
     }
 
     if (sayacDurumu.get(guild.id)) {
-        const sayacKanalID = '1566455836862054570';
+        const sayacKanalID = '1150421623980163133';
         const sayacKanal = guild.channels.cache.get(sayacKanalID);
         const sohbetKanali = guild.channels.cache.find(c => c.name.includes('sohbet') && c.type === ChannelType.GuildText);
         const sohbetEtiket = sohbetKanali ? `<#${sohbetKanali.id}>` : '#sohbet';
@@ -106,32 +147,32 @@ client.on('messageCreate', async message => {
     if (message.author.bot || !message.guild) return;
 
     const args = message.content.trim().split(/ +/);
-    const command = args.shift().toLowerCase();
+    const command = turkceKucuk(args.shift() || '');
     const guild = message.guild;
-    const icerikKucuk = message.content.toLowerCase();
+    const icerikKucuk = turkceKucuk(message.content);
 
     // 1. !yardım Komutu
     if (command === '!yardım') {
-        const yardimMesaji = `🤖 **Bot Komutları Menüsü**
-• \`!küfür-engel aç / kapat\` - Küfür ve argo engel sistemini yönetir.
-• \`!reklamengel aç / kapat\` - Sunucu davet linklerini ve web sitelerini engeller.
-• \`!sunucuhoşgeldin aç / kapat\` - Yeni gelenlere özel kanal üzerinden hoş geldin mesajı atar.
-• \`!sayaç aç / kapat\` - Yeni üye katıldığında sayaç kanalına üye sayısını ve sohbet etiketini bildirir.
-• \`!merhaba aç / kapat\` - Selam, merhaba veya nasılsın diyenlere otomatik yanıt verir.
-• \`!sunucukur\` - Temel sunucu rollerini ve odalarını otomatik kurar.
-• \`!kanalizinsifirla\` - Roller silinmeden, tüm kanallardaki özel rol izinlerini sıfırlar ve sadece @everyone bırakır.
-• \`!kuralkoy\` - Resmi kural metnini kutucuk içinde ve @everyone etiketiyle gönderir.
-• \`!herkeserol @Rol\` - Sunucudaki herkese etiketlenen rolü toplu şekilde dağıtır.
-• \`!kaydet @kullanici @Rol\` - Kullanıcının kayıtsız rolünü alır, yeni rolünü ve @Üye rolünü verir.
-• \`!roldeğiş @kullanici @rol\` - Kullanıcının mevcut rolünü değiştirerek yeni rolü verir.
-• \`!ban @kullanici [sebep]\` - Kullanıcıyı sunucudan kalıcı olarak yasaklar.
-• \`!kick @kullanici [sebep]\` - Kullanıcıyı sunucudan atar.
-• \`!mute @kullanici [dakika] [sebep]\` - Kullanıcıyı metin kanallarında susturur.
-• \`!temizle [1-100]\` - Kanaldaki belirtilen miktardaki mesajı toplu siler.
-• \`!üyebilgi @kullanici\` - Kullanıcının sunucuya katılım tarihini ve süresini gösterir.
-• \`!sesegir #kanal\` - Botun belirtilen ses kanalında sabit kalmasını sağlar.
-• \`!sestençık\` - Botu ses kanalından çıkarır.
-• \`!yardım\` - Bu yardım menüsünü gösterir.`;
+        const yardimMesaji = `- \`!küfür-engel aç / kapat\` - Küfür ve argo engel sistemini yönetir.
+- \`!reklamengel aç / kapat\` - Sunucu davet linklerini ve web sitelerini engeller.
+- \`!sunucuhoşgeldin aç / kapat\` - Yeni gelenlere özel kanal üzerinden hoş geldin mesajı atar.
+- \`!sayaç aç / kapat\` - Yeni üye katıldığında sayaç kanalına üye sayısını ve sohbet etiketini bildirir.
+- \`!merhaba aç / kapat\` - Selam, merhaba veya nasılsın diyenlere otomatik yanıt verir.
+- \`!sunucukur\` - Temel sunucu rollerini ve odalarını otomatik kurar.
+- \`!kanalizinsifirla\` - Roller silinmeden, tüm kanallardaki özel rol izinlerini sıfırlar ve sadece @everyone bırakır.
+- \`!kuralkoy\` - Resmi kural metnini kutucuk içinde ve @everyone etiketiyle gönderir.
+- \`!kayıtkuralları oluştur\` - Kayıt kurallarını belirlenen kanala gönderir.
+- \`!herkeserol @Rol\` - Sunucudaki herkese etiketlenen rolü toplu şekilde dağıtır.
+- \`!kaydet @kullanici @Rol\` - Kullanıcının kayıtsız rolünü alır, yeni rolünü ve @Üye rolünü verir.
+- \`!roldeğiş @kullanici @rol\` - Kullanıcının mevcut rolünü değiştirerek yeni rolü verir.
+- \`!ban @kullanici sebep: [sebep]\` - Kullanıcıyı sunucudan kalıcı olarak yasaklar.
+- \`!kick @kullanici sebep: [sebep]\` - Kullanıcıyı sunucudan atar.
+- \`!mute @kullanici [dakika] sebep: [sebep]\` - Kullanıcıyı metin kanallarında susturur.
+- \`!temizle [1-100]\` - Kanaldaki belirtilen miktardaki mesajı toplu siler.
+- \`!üyebilgi @kullanici\` - Kullanıcının sunucuya katılım tarihini ve süresini gösterir.
+- \`!sesegir #kanal\` - Botun belirtilen ses kanalında sabit kalmasını sağlar.
+- \`!sestençık\` - Botu ses kanalından çıkarır.
+- \`!yardım\` - Bu yardım menüsünü gösterir.`;
 
         return message.reply(yardimMesaji);
     }
@@ -174,7 +215,7 @@ client.on('messageCreate', async message => {
             return message.reply('Bu komut için Yönetici yetkisine sahip olmalısın.');
         }
 
-        const secenek = args[0];
+        const secenek = turkceKucuk(args[0] || '');
         if (secenek === 'aç') {
             kufurEngelDurumu.set(guild.id, true);
             return message.reply('✅ Küfür ve argo engel sistemi **açıldı**!');
@@ -192,7 +233,7 @@ client.on('messageCreate', async message => {
             return message.reply('Bu komut için Yönetici yetkisine sahip olmalısın.');
         }
 
-        const secenek = args[0];
+        const secenek = turkceKucuk(args[0] || '');
         if (secenek === 'aç') {
             reklamEngelDurumu.set(guild.id, true);
             return message.reply('✅ Reklam engel sistemi **açıldı**!');
@@ -210,7 +251,7 @@ client.on('messageCreate', async message => {
             return message.reply('Bu komut için yönetici yetkisi gerekiyor.');
         }
 
-        const secenek = args[0];
+        const secenek = turkceKucuk(args[0] || '');
         if (secenek === 'aç') {
             hosgeldinDurumu.set(guild.id, true);
             return message.reply('✅ Sunucu hoş geldin sistemi **açıldı**!');
@@ -228,7 +269,7 @@ client.on('messageCreate', async message => {
             return message.reply('Bu komut için yönetici yetkisi gerekiyor.');
         }
 
-        const secenek = args[0];
+        const secenek = turkceKucuk(args[0] || '');
         if (secenek === 'aç') {
             sayacDurumu.set(guild.id, true);
             return message.reply('✅ Sayaç sistemi **açıldı**!');
@@ -246,7 +287,7 @@ client.on('messageCreate', async message => {
             return message.reply('Bu komut için yönetici yetkisi gerekiyor.');
         }
 
-        const secenek = args[0];
+        const secenek = turkceKucuk(args[0] || '');
         if (secenek === 'aç') {
             merhabaDurumu.set(guild.id, true);
             return message.reply('✅ Merhaba / Selam sohbet yanıt sistemi **açıldı**!');
@@ -306,15 +347,46 @@ client.on('messageCreate', async message => {
             return message.reply('Bu komut için yönetici yetkisi gerekiyor.');
         }
 
-        const kuralMetni = 
+        const kuralKanalID = '1150421619173503028';
+        const kuralKanal = guild.channels.cache.get(kuralKanalID) || message.channel;
+
+        const kuralMetni =
 `1. ALLAH' A, Peygambere, dine, aileye, aşırı kaçan küfürler ve zorbalıklar kesinlikle yasaktır.
 2. Rolünüzün üstündeki insanlara ve altındaki insanlara eşit davranmak zorundadır.
 3. +18 paylaşım, kızları rahatsız eden paylaşımlar ve kadın düşmanlığı yasak.
 4. Emir ve kurallara uymayanlar din konusunda kalıcı ban onun dışında uyarı alır 3. Uyarıda kişi banlanır. Fakat bunu fırsat bilip aynı hatayı yaptığı tespit edilirse kaç uyarı hakkı kalırsa kalsın banlanacaktır.
 5. Kurallara uymak zorundadır saygı ve sevgi çerçevesinde güzelce muhabbet edin abartı olmayacak şekilde küfürde edebilirsiniz, Şimdiden eğlenceler.`;
 
-        await message.channel.send(`\`\`\`text\n${kuralMetni}\n\`\`\`\n@everyone`);
+        await kuralKanal.send(`\`\`\`text\n${kuralMetni}\n\`\`\`\n@everyone`);
         await message.delete().catch(() => {});
+    }
+
+    // 9b. Kayıt Kuralları Oluşturma (!kayıtkuralları oluştur)
+    if (command === '!kayıtkuralları') {
+        if (!message.member.permissions.has(PermissionFlagsBits.Administrator)) {
+            return message.reply('Bu komut için yönetici yetkisi gerekiyor.');
+        }
+
+        const altKomut = turkceKucuk(args[0] || '');
+        if (altKomut !== 'oluştur') {
+            return message.reply('Lütfen `!kayıtkuralları oluştur` şeklinde kullanın.');
+        }
+
+        const kayitKurallariKanalID = '1582060392341831842';
+        const kayitKurallariKanal = guild.channels.cache.get(kayitKurallariKanalID);
+
+        if (!kayitKurallariKanal) {
+            return message.reply('Kayıt kuralları kanalı bulunamadı.');
+        }
+
+        const kayitKurallariMetni =
+`1. Dine kesinlikle ve asla küfür, hakaret ve tepki gösteremezsiniz.
+2. Karşınızdaki kullanıcılara istemediği halde flörtöz konuşmalar yapmayın.
+3. 2. Sunucuya kayıt olduğunuzda karşınıza çıkacak olan kuralları okuduğunuz varsayılacak, bu gördüğünüz sadece kayıt kurallarıdır.
+iyi eğlenceler -Umut Han`;
+
+        await kayitKurallariKanal.send(`\`\`\`text\n${kayitKurallariMetni}\n\`\`\``);
+        await message.reply('✅ Kayıt kuralları başarıyla gönderildi.');
     }
 
     // 10. Herkese Rol Verme Sistemi (!herkeserol @Rol)
@@ -412,66 +484,77 @@ client.on('messageCreate', async message => {
         }
     }
 
-    // 13. Ban Sistemi (!ban @kullanici sebep)
+    // 13. Ban Sistemi (!ban @kullanici sebep: sebep)
     if (command === '!ban') {
         if (!message.member.permissions.has(PermissionFlagsBits.BanMembers)) {
             return message.reply('Bu komut için Üyeleri Yasakla yetkisine sahip olmalısın.');
         }
 
         const hedefUye = message.mentions.members.first();
-        const sebep = args.slice(1).join(' ') || 'Belirtilmedi';
-
         if (!hedefUye) {
-            return message.reply('Lütfen banlanacak kullanıcıyı etiketleyin. Örn: `!ban @kullanici küfür`');
+            return message.reply('Lütfen banlanacak kullanıcıyı etiketleyin. Örn: `!ban @kullanici sebep: küfür`');
+        }
+
+        const sebepSonucu = sebepAyikla(message.content);
+        if (!sebepSonucu.gecerli) {
+            return message.reply('Bu neden kabul edilemez ❌');
         }
 
         try {
-            await hedefUye.ban({ reason: sebep });
-            await message.channel.send(`🔨 **${hedefUye.user.tag}** sunucudan yasaklandı! Sebep: *${sebep}*`);
+            await hedefUye.ban({ reason: sebepSonucu.sebep });
+            await message.channel.send(`🔨 **${hedefUye.user.tag}** sunucudan yasaklandı! Sebep: *${sebepSonucu.sebep}*`);
         } catch (error) {
             console.error(error);
             await message.reply('Kullanıcı banlanırken bir hata oluştu (Botun yetkisi yetersiz olabilir).');
         }
     }
 
-    // 14. Kick Sistemi (!kick @kullanici sebep)
+    // 14. Kick Sistemi (!kick @kullanici sebep: sebep)
     if (command === '!kick') {
         if (!message.member.permissions.has(PermissionFlagsBits.KickMembers)) {
             return message.reply('Bu komut için Üyeleri At yetkisine sahip olmalısın.');
         }
 
         const hedefUye = message.mentions.members.first();
-        const sebep = args.slice(1).join(' ') || 'Belirtilmedi';
-
         if (!hedefUye) {
-            return message.reply('Lütfen atılacak kullanıcıyı etiketleyin. Örn: `!kick @kullanici`');
+            return message.reply('Lütfen atılacak kullanıcıyı etiketleyin. Örn: `!kick @kullanici sebep: kural ihlali`');
+        }
+
+        const sebepSonucu = sebepAyikla(message.content);
+        if (!sebepSonucu.gecerli) {
+            return message.reply('Bu neden kabul edilemez ❌');
         }
 
         try {
-            await hedefUye.kick(sebep);
-            await message.channel.send(`👢 **${hedefUye.user.tag}** sunucudan atıldı! Sebep: *${sebep}*`);
+            await hedefUye.kick(sebepSonucu.sebep);
+            await message.channel.send(`👢 **${hedefUye.user.tag}** sunucudan atıldı! Sebep: *${sebepSonucu.sebep}*`);
         } catch (error) {
             console.error(error);
             await message.reply('Kullanıcı atılırken bir hata oluştu.');
         }
     }
 
-    // 15. Mute Sistemi (!mute @kullanici dakika)
+    // 15. Mute Sistemi (!mute @kullanici [dakika] sebep: sebep)
     if (command === '!mute') {
         if (!message.member.permissions.has(PermissionFlagsBits.ModerateMembers)) {
             return message.reply('Bu komut için Üyeleri Zaman Aşımına Uğrat yetkin yok.');
         }
 
         const hedefUye = message.mentions.members.first();
-        const dakika = parseInt(args[1]) || 5;
-
         if (!hedefUye) {
-            return message.reply('Lütfen susturulacak kullanıcıyı etiketleyin. Örn: `!mute @kullanici 10`');
+            return message.reply('Lütfen susturulacak kullanıcıyı etiketleyin. Örn: `!mute @kullanici 10 sebep: spam`');
         }
 
+        const sebepSonucu = sebepAyikla(message.content);
+        if (!sebepSonucu.gecerli) {
+            return message.reply('Bu neden kabul edilemez ❌');
+        }
+
+        const dakika = parseInt(args[1]) || 5;
+
         try {
-            await hedefUye.timeout(dakika * 60 * 1000, 'Mute komutu kullanıldı.');
-            await message.channel.send(`🔇 **${hedefUye}** adlı kullanıcı ${dakika} dakika süreyle susturuldu.`);
+            await hedefUye.timeout(dakika * 60 * 1000, sebepSonucu.sebep);
+            await message.channel.send(`🔇 **${hedefUye}** adlı kullanıcı ${dakika} dakika süreyle susturuldu. Sebep: *${sebepSonucu.sebep}*`);
         } catch (error) {
             console.error(error);
             await message.reply('Kullanıcı susturulurken hata oluştu.');
@@ -499,13 +582,12 @@ client.on('messageCreate', async message => {
         }
     }
 
-  
     if (command === '!üyebilgi') {
         const hedefUye = message.mentions.members.first() || message.member;
-        
+
         const katilimTarihi = hedefUye.joinedAt;
         const gunFarki = Math.floor((Date.now() - katilimTarihi.getTime()) / (1000 * 60 * 60 * 24));
-        
+
         const tarihFormatli = `${String(katilimTarihi.getDate()).padStart(2, '0')}/${String(katilimTarihi.getMonth() + 1).padStart(2, '0')}/${katilimTarihi.getFullYear()} - ${String(katilimTarihi.getHours()).padStart(2, '0')}:${String(katilimTarihi.getMinutes()).padStart(2, '0')}`;
 
         await message.channel.send(`📌 ${hedefUye} Kullanıcısı şu saatte: **${tarihFormatli}** sunucuya katıldı, **${gunFarki}** gündür sunucuda. Onu aramızda görmekten mutluyuz!`);
@@ -584,7 +666,7 @@ client.on('messageCreate', async message => {
 
     // 3. Merhaba / Selam Sohbet Yanıt Sistemi (Eğer açıksa)
     if (merhabaDurumu.get(guild.id)) {
-        if (icerikKucuk.includes('selamün aleyküm') || icerikKucuk.includes('selamun aleykum') || icerikKucuk.includes('selamun aleyküm')) {
+        if (icerikKucuk.includes('selamün aleyküm') || icerikKucuk.includes('selamun aleykum') || icerikKucuk.includes('selamun aleyküm') || icerikKucuk.includes('selamün aleykum')) {
             return message.reply(`Aleyküm Selam ${message.author}!`);
         } else if (icerikKucuk.includes('selam') || icerikKucuk.includes('slm')) {
             return message.reply(`Aleyküm Selam ${message.author}!`);
