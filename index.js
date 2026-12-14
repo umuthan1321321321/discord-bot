@@ -439,8 +439,8 @@ client.on('messageCreate', async message => {
         const kayitKurallariMetni =
 `1. Dine kesinlikle ve asla küfür, hakaret ve tepki gösteremezsiniz.
 2. Karşınızdaki kullanıcılara istemediği halde flörtöz konuşmalar yapmayın.
-3. 2. Sunucuya kayıt olduğunuzda karşınıza çıkacak olan kuralları okuduğunuz varsayılacak, bu gördüğünüz sadece kayıt kurallarıdır.
-iyi eğlenceler -Umut Han ${kayitsizEtiket}`;
+3. Sunucuya kayıt olduğunuzda karşınıza çıkacak olan kuralları okuduğunuz varsayılacak, bu gördüğünüz sadece kayıt kurallarıdır.
+iyi eğlenceler. ${kayitsizEtiket}`;
 
         await kayitKurallariKanal.send(kayitKurallariMetni);
         await message.reply('✅ Kayıt kuralları başarıyla gönderildi.');
