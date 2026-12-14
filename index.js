@@ -455,6 +455,7 @@ client.on('messageCreate', async message => {
 5. Kurallara uymak zorundadır saygı ve sevgi çerçevesinde güzelce muhabbet edin abartı olmayacak şekilde küfürde edebilirsiniz, Şimdiden eğlenceler.`;
 
         await kuralKanal.send(`${kuralMetni}\n@everyone`);
+        await message.reply('✅ Kurallar başarıyla gönderildi.');
     }
 
     // 9b. Kayıt Kuralları Oluşturma (!kayıtkuralları oluştur)
